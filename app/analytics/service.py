@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 
 from app.analytics.efficiency import cluster_totals, health_score, per_service
 from app.analytics.incidents import compute_incident_kpis, incident_summary
+from app.core.context import demo_mode
 from app.core.store import store
 from app.metrics.insights import summarize
 from app.metrics.models import Insight, PodSnapshot
@@ -14,7 +15,7 @@ from app.metrics.service import MetricsError, metrics_service
 
 def incident_block(limit_recent: int = 6) -> Dict[str, Any]:
     now = time.time()
-    incidents = store.list()
+    incidents = [] if demo_mode.get() else store.list()   # demo visitors never see real incidents
     created = {i["incident_id"]: store.created_at(i["incident_id"]) or now for i in incidents}
     return {
         "kpis": compute_incident_kpis(incidents, created, now),

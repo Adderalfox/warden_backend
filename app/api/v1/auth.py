@@ -82,6 +82,11 @@ async def auth_config():
         "auth_required": settings.auth_required,
         "signup_enabled": settings.auth_required and _signup_open(),
         "first_user": first,
+        # Public on purpose: lets the login screen offer a one-click tour with the read-only demo account.
+        "demo": (
+            {"email": settings.demo_user_email, "password": settings.demo_user_password}
+            if settings.auth_required and settings.demo_user_enabled else None
+        ),
     }
 
 
@@ -133,6 +138,8 @@ async def me(user: dict = Depends(current_user)):
 async def update_me(body: ProfileBody, user: dict = Depends(current_user)):
     if not settings.auth_required:
         raise HTTPException(400, "Authentication is disabled; there is no account to edit")
+    if user.get("is_demo"):
+        raise HTTPException(403, "The demo account is read-only")
     db().update_name(user["id"], body.name)
     return public_user(db().user_by_id(user["id"]))
 
@@ -141,6 +148,8 @@ async def update_me(body: ProfileBody, user: dict = Depends(current_user)):
 async def change_password(body: PasswordBody, response: Response, user: dict = Depends(current_user)):
     if not settings.auth_required:
         raise HTTPException(400, "Authentication is disabled; there is no account to edit")
+    if user.get("is_demo"):
+        raise HTTPException(403, "The demo account is read-only")
     row = db().user_by_id(user["id"])
     if not await asyncio.to_thread(verify_password, body.current_password, row["password_hash"]):
         raise HTTPException(400, "Current password is incorrect")

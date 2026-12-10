@@ -14,6 +14,7 @@ import time
 from typing import Dict, List, Optional
 
 from app.core.config import settings
+from app.core.context import demo_mode
 from app.metrics import demo, k8s_source
 from app.metrics.insights import compute_insights, summarize
 from app.metrics.models import PodSnapshot, SeriesResult
@@ -60,7 +61,12 @@ class MetricsService:
     # ------------------------------------------------------------------
     @property
     def demo(self) -> bool:
-        return settings.metrics_source == "demo"
+        # Global switch (WARDEN_METRICS_SOURCE=demo) OR the current request belongs to the demo account.
+        return settings.metrics_source == "demo" or demo_mode.get()
+
+    @property
+    def source_kind(self) -> str:
+        return "demo" if self.demo else settings.metrics_source
 
     @property
     def series_source(self) -> str:
@@ -144,7 +150,7 @@ class MetricsService:
             except PrometheusError as e:
                 prom_ok, prom_err = False, str(e)
         return {
-            "source": settings.metrics_source,
+            "source": self.source_kind,
             "synthetic": self.demo,
             "series_source": self.series_source,
             "collector_running": bool(self._task and not self._task.done()),
@@ -227,7 +233,7 @@ class MetricsService:
             "range_seconds": range_s,
             "generated_at": time.time(),
             "source": {
-                "kind": settings.metrics_source,
+                "kind": self.source_kind,
                 "series_source": self.series_source if series is None else series.source,
                 "synthetic": self.demo,
                 "warning": warning,
@@ -267,7 +273,7 @@ class MetricsService:
             "series": series.as_dict(),
             "container_series": cseries.as_dict(),
             "insights": [i.model_dump() for i in compute_insights([pod], series, metrics_warning=warning)],
-            "source": {"kind": settings.metrics_source, "series_source": series.source,
+            "source": {"kind": self.source_kind, "series_source": series.source,
                        "synthetic": self.demo, "warning": warning},
             "range_seconds": range_s,
             "generated_at": time.time(),

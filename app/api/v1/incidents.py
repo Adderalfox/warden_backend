@@ -6,6 +6,7 @@ import json
 from fastapi import APIRouter, HTTPException
 from sse_starlette.sse import EventSourceResponse
 
+from app.core.context import demo_mode
 from app.core.store import store
 
 router = APIRouter(prefix="/api/v1/incidents", tags=["incidents"])
@@ -13,12 +14,14 @@ router = APIRouter(prefix="/api/v1/incidents", tags=["incidents"])
 
 @router.get("")
 async def list_incidents():
+    if demo_mode.get():
+        return []
     return [{**s, "created_at": store.created_at(s["incident_id"])} for s in store.list()]
 
 
 @router.get("/{incident_id}")
 async def get_incident(incident_id: str):
-    state = store.get(incident_id)
+    state = None if demo_mode.get() else store.get(incident_id)
     if state is None:
         raise HTTPException(404, "Incident not found")
     return {**state, "created_at": store.created_at(incident_id)}
@@ -26,7 +29,7 @@ async def get_incident(incident_id: str):
 
 @router.get("/{incident_id}/stream")
 async def stream_incident(incident_id: str):
-    state = store.get(incident_id)
+    state = None if demo_mode.get() else store.get(incident_id)
     if state is None:
         raise HTTPException(404, "Incident not found")
 

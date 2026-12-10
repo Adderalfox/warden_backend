@@ -8,6 +8,7 @@ import json
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from app.analytics.service import build_performance, incident_block
+from app.core.context import demo_mode
 from app.core.store import store
 from app.metrics.digest import dashboard_digest, series_digest
 from app.metrics.service import MetricsError, metrics_service, parse_range
@@ -121,7 +122,7 @@ async def _list_incidents(**_: Any) -> Any:
 
 
 async def _get_incident(incident_id: str, **_: Any) -> Any:
-    inc = store.get(incident_id)
+    inc = None if demo_mode.get() else store.get(incident_id)
     if inc is None:
         return {"error": f"incident {incident_id} not found"}
     return {

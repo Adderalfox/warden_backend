@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     auth_secret: str = "change-me-dev-auth-secret"   # signs session tokens; MUST be changed in production
     auth_token_ttl_minutes: int = 720
     auth_allow_signup: bool = True              # first account can always be created
+    # Built-in read-only account for visitors taking a tour. It is seeded into the database on startup
+    # and always sees synthetic cluster data (never real clusters or real incidents).
+    demo_user_enabled: bool = True
+    demo_user_email: str = "demo@gmail.com"
+    demo_user_name: str = "demo"
+    demo_user_password: str = "12345678*"
     database_path: str = "data/warden.db"       # SQLite file for user accounts (local dev / tests)
     # PostgreSQL connection string. When set it replaces SQLite. Also read from plain DATABASE_URL,
     # which Neon / Supabase / Render / Railway inject automatically.

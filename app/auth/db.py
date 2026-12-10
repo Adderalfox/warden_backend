@@ -4,6 +4,7 @@ The public API (the Database methods below) is identical for both, so callers do
 """
 from __future__ import annotations
 
+import logging
 import sqlite3
 import threading
 import time
@@ -13,6 +14,7 @@ from typing import Any, Optional
 from app.core.config import settings
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
+log = logging.getLogger("warden.auth")
 
 _SQLITE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -45,6 +47,10 @@ def resolve_path(path: str) -> str:
         return path
     p = Path(path)
     return str(p if p.is_absolute() else _BACKEND_ROOT / p)
+
+
+def is_demo_email(email: str) -> bool:
+    return settings.demo_user_enabled and email.strip().lower() == settings.demo_user_email.strip().lower()
 
 
 def _normalize_url(url: str) -> str:
@@ -124,7 +130,11 @@ class Database:
 
     # --- users ---
     def count_users(self) -> int:
-        row = self.one("SELECT COUNT(*) AS n FROM users")
+        """Real accounts only: the built-in demo user doesn't count (first-account signup depends on this)."""
+        if settings.demo_user_enabled:
+            row = self.one("SELECT COUNT(*) AS n FROM users WHERE lower(email) <> lower(?)", (settings.demo_user_email.strip(),))
+        else:
+            row = self.one("SELECT COUNT(*) AS n FROM users")
         return int(row["n"])
 
     def create_user(self, email: str, name: str, password_hash: str) -> int:
@@ -155,6 +165,26 @@ class Database:
         return int(self.user_by_id(user_id)["token_version"])
 
 
+def seed_demo_user(database: Database) -> None:
+    """Create (or repair) the demo account so it always matches the configured credentials."""
+    if not settings.demo_user_enabled:
+        return
+    from app.auth.security import hash_password, verify_password   # local import: avoids import cycles
+
+    email, name, pw = settings.demo_user_email.strip(), settings.demo_user_name.strip(), settings.demo_user_password
+    try:
+        row = database.user_by_email(email)
+        if row is None:
+            database.create_user(email, name, hash_password(pw))
+            return
+        if not verify_password(pw, row["password_hash"]):
+            database.set_password(row["id"], hash_password(pw))
+        if row["name"] != name:
+            database.update_name(row["id"], name)
+    except Exception as e:  # noqa: BLE001 - e.g. two cold starts racing to insert; never block startup
+        log.warning("could not seed demo user: %s", e)
+
+
 _db: Optional[Database] = None
 
 
@@ -169,6 +199,7 @@ def db() -> Database:
         if _db is not None:
             _db.close()
         _db = Database(settings.database_path, settings.database_url)
+        seed_demo_user(_db)
     return _db
 
 
@@ -189,4 +220,5 @@ def public_user(row: Any) -> dict[str, Any]:
         "name": row["name"],
         "created_at": row["created_at"],
         "last_login_at": row["last_login_at"] if "last_login_at" in row.keys() else None,
+        "is_demo": is_demo_email(row["email"]),
     }

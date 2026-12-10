@@ -6,6 +6,7 @@ from fastapi import HTTPException, Request, status
 from app.auth.db import db, public_user
 from app.auth.security import decode_token
 from app.core.config import settings
+from app.core.context import demo_mode
 
 COOKIE_NAME = "warden_session"
 DEV_USER = {"id": 0, "email": "dev@local", "name": "Local dev", "created_at": 0.0, "last_login_at": None}
@@ -22,6 +23,7 @@ def _token_from(request: Request) -> str | None:
 
 async def current_user(request: Request) -> dict:
     if not settings.auth_required:
+        demo_mode.set(False)
         return DEV_USER
     unauthorized = HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
     token = _token_from(request)
@@ -34,4 +36,6 @@ async def current_user(request: Request) -> dict:
         raise unauthorized from None
     if row is None or row["token_version"] != payload.get("ver"):
         raise unauthorized
-    return public_user(row)
+    user = public_user(row)
+    demo_mode.set(bool(user["is_demo"]))   # same task as the endpoint, so the services below see it
+    return user
