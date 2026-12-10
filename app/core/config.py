@@ -6,6 +6,7 @@ operations, GitHub API calls, ES queries) is always the real implementation,
 never a hardcoded fixture.
 """
 from typing import Optional
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,7 +44,12 @@ class Settings(BaseSettings):
     auth_secret: str = "change-me-dev-auth-secret"   # signs session tokens; MUST be changed in production
     auth_token_ttl_minutes: int = 720
     auth_allow_signup: bool = True              # first account can always be created
-    database_path: str = "data/warden.db"       # SQLite file for user accounts
+    database_path: str = "data/warden.db"       # SQLite file for user accounts (local dev / tests)
+    # PostgreSQL connection string. When set it replaces SQLite. Also read from plain DATABASE_URL,
+    # which Neon / Supabase / Render / Railway inject automatically.
+    database_url: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("WARDEN_DATABASE_URL", "DATABASE_URL")
+    )
 
     # --- AI assistant (Gemini, uses gemini_api_key / gemini_model above) ---
     assistant_max_tool_rounds: int = 6
